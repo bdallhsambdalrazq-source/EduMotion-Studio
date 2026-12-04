@@ -1,0 +1,36 @@
+appId: com.edumotion.studio
+productName: EduMotion Studio
+copyright: Copyright © 2026 EduMotion Studio
+directories:
+  output: release
+files:
+  - dist/**/*
+  - dist-electron/**/*
+  - server/**/*
+  - src/types/**/*
+  - src/utils/**/*
+  - package.json
+  - "!data/**"
+  - "!**/*.bak"
+  - "!**/.env"
+  - "!**/.env.*"
+asarUnpack:
+  - node_modules/ffmpeg-static/**/*
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+nsis:
+  artifactName: EduMotion Studio Setup.exe
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  deleteAppDataOnUninstall: false
+  shortcutName: EduMotion Studio
+publish:
+  - provider: generic
+    url: https://github.com/bdallhsambdalrazq-source/EduMotion-Studio/releases/latest/download
+    channel: latest

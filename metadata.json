@@ -1,0 +1,6 @@
+{
+  "name": "EduMotion Studio",
+  "description": "استوديو عالمي متكامل لإنتاج المحتوى التعليمي والتدريبي مع التصدير المتعدد إلى MP4 وPowerPoint وPDF ودروس تفاعلية.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
