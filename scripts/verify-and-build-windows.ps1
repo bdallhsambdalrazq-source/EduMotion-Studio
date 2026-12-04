@@ -62,9 +62,20 @@ try {
   if (-not (Test-Path -LiteralPath $updateMetadata -PathType Leaf)) {
     throw "لم يتم إنشاء بيانات التحديث المطلوبة: $updateMetadata"
   }
+  $installerName = Split-Path -Leaf $installer
+  $githubAssetName = $installerName -replace '\s+', '.'
   $updateMetadataText = Get-Content -LiteralPath $updateMetadata -Raw
-  if ($updateMetadataText -notmatch 'EduMotion Studio Setup\.exe' -or $updateMetadataText -notmatch 'sha512:') {
+  if ($updateMetadataText -notmatch [regex]::Escape($installerName) -or $updateMetadataText -notmatch 'sha512:') {
     throw "بيانات latest.yml لا تشير إلى المثبّت أو لا تتضمن بصمة SHA-512 صالحة."
+  }
+  # GitHub normalizes spaces in release asset names to periods.
+  $updateMetadataText = $updateMetadataText.Replace($installerName, $githubAssetName)
+  [System.IO.File]::WriteAllText($updateMetadata, $updateMetadataText, [System.Text.UTF8Encoding]::new($false))
+  $updateMetadataText = Get-Content -LiteralPath $updateMetadata -Raw
+  $urlPattern = '(?m)^\s*url:\s*{0}\s*$' -f [regex]::Escape($githubAssetName)
+  $pathPattern = '(?m)^path:\s*{0}\s*$' -f [regex]::Escape($githubAssetName)
+  if ($updateMetadataText -notmatch $urlPattern -or $updateMetadataText -notmatch $pathPattern) {
+    throw "بيانات latest.yml لا تستخدم اسم المثبّت كما سيظهر ضمن أصول GitHub Releases."
   }
 
   $installerInfo = Get-Item -LiteralPath $installer

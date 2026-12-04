@@ -19,6 +19,7 @@ const pdfStudio = read('src/components/PdfWorkbookStudioModal.tsx');
 const workbookTypes = read('src/types/studio.ts');
 const assetsLibrary = read('src/components/AssetsLibraryModal.tsx');
 const storage = read('server/storage.ts');
+const windowsReleaseScript = read('scripts/verify-and-build-windows.ps1');
 
 function requireCheck(condition, message) {
   if (!condition) errors.push(message);
@@ -34,6 +35,12 @@ requireCheck(pkg.packageManager === 'npm@10.9.2', 'مدير الحزم وإصد�
 requireCheck(
   /^\s*publish:\s*\r?\n\s*-\s*provider:\s*generic\s*\r?\n\s*url:\s*https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/releases\/latest\/download\s*\r?\n\s*channel:\s*latest/im.test(builder),
   'قناة تحديثات Electron تشير إلى تنزيلات GitHub Releases عبر HTTPS'
+);
+requireCheck(
+  /\$githubAssetName\s*=\s*\$installerName\s*-replace\s*'\\s\+'\s*,\s*'\.'/m.test(windowsReleaseScript) &&
+    /\$updateMetadataText\s*=\s*\$updateMetadataText\.Replace\(\$installerName,\s*\$githubAssetName\)/.test(windowsReleaseScript) &&
+    /\$pathPattern/.test(windowsReleaseScript),
+  'بيانات التحديث تطابق أسماء ملفات الإصدار بعد تطبيع GitHub'
 );
 requireCheck(pkg.scripts?.test?.includes('src/utils/*.test.ts') && pkg.scripts?.test?.includes('server/*.test.ts') && pkg.scripts?.test?.includes('electron/*.test.ts'), 'أمر الاختبارات يشمل اختبارات الواجهة والخادم وElectron');
 requireCheck(pkg.scripts?.verify?.includes('npm run audit:release') && pkg.scripts?.verify?.includes('npm test') && pkg.scripts?.verify?.includes('npm run build:desktop'), 'أمر verify يشمل التدقيق والاختبارات وبناء سطح المكتب');
