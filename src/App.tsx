@@ -29,7 +29,6 @@ import {
 import { createDefaultScene, generateId } from './utils/studioLogic';
 import { TopHeader } from './components/TopHeader';
 import { ProjectsDashboard } from './components/ProjectsDashboard';
-import { SceneEditorWorkspace } from './components/SceneEditorWorkspace';
 import { CorruptionRecoveryView } from './components/CorruptionRecoveryView';
 import { StorageBackupModal } from './components/StorageBackupModal';
 import { AIStoryboardModal } from './components/AIStoryboardModal';
@@ -45,6 +44,12 @@ import {
   convertImportedDocumentToScenes,
   ImportFilesModal,
 } from './components/ImportFilesModal';
+
+const SceneEditorWorkspace = lazy(() =>
+  import('./components/SceneEditorWorkspace').then((module) => ({
+    default: module.SceneEditorWorkspace,
+  }))
+);
 
 const PdfWorkbookStudioModal = lazy(() =>
   import('./components/PdfWorkbookStudioModal').then((module) => ({
@@ -346,24 +351,37 @@ export default function App() {
           </div>
         </main>
       ) : activeProject ? (
-        <SceneEditorWorkspace
-          project={activeProject}
-          language={language}
-          studioSettings={studioSettings}
-          isExportMp4Open={isExportMp4Open}
-          onOpenExportMp4={() => setIsExportMp4Open(true)}
-          onCloseExportMp4={() => setIsExportMp4Open(false)}
-          onOpenImportModal={() => setIsImportModalOpen(true)}
-          onOpenChannelLogo={() => setIsChannelLogoOpen(true)}
-          onOpenPdfStudio={() => setIsPdfStudioOpen(true)}
-          onSaveProject={handleSaveProject}
-          onProjectReplacedFromServer={(updated) => {
-            setProjects((prev) =>
-              prev.map((p) => (p.id === updated.id ? updated : p))
-            );
-          }}
-          onBackToProjects={() => setActiveProjectId(null)}
-        />
+        <Suspense
+          fallback={
+            <main
+              className="mx-auto flex min-h-48 max-w-xl items-center justify-center px-4 py-12 text-center text-sm text-slate-600 dark:text-slate-300"
+              role="status"
+              aria-busy="true"
+              aria-live="polite"
+            >
+              {language === 'ar' ? 'جارٍ تحميل مساحة التحرير...' : 'Loading the editor workspace...'}
+            </main>
+          }
+        >
+          <SceneEditorWorkspace
+            project={activeProject}
+            language={language}
+            studioSettings={studioSettings}
+            isExportMp4Open={isExportMp4Open}
+            onOpenExportMp4={() => setIsExportMp4Open(true)}
+            onCloseExportMp4={() => setIsExportMp4Open(false)}
+            onOpenImportModal={() => setIsImportModalOpen(true)}
+            onOpenChannelLogo={() => setIsChannelLogoOpen(true)}
+            onOpenPdfStudio={() => setIsPdfStudioOpen(true)}
+            onSaveProject={handleSaveProject}
+            onProjectReplacedFromServer={(updated) => {
+              setProjects((prev) =>
+                prev.map((p) => (p.id === updated.id ? updated : p))
+              );
+            }}
+            onBackToProjects={() => setActiveProjectId(null)}
+          />
+        </Suspense>
       ) : (
         <ProjectsDashboard
           projects={projects}

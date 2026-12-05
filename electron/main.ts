@@ -211,7 +211,11 @@ function collectProviderKeys(): StoredKeyMap {
 async function pushProviderKeysToServer(port: number): Promise<void> {
   const res = await fetch(`http://127.0.0.1:${port}/internal/provider-keys`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-edumotion-internal-token': internalToken },
+    headers: {
+      'Content-Type': 'application/json',
+      Origin: `http://127.0.0.1:${port}`,
+      'x-edumotion-internal-token': internalToken,
+    },
     body: JSON.stringify({ keys: collectProviderKeys() }),
   });
   if (!res.ok) {
@@ -224,6 +228,7 @@ async function startLocalServer(port: number): Promise<void> {
   const userDataDir = path.join(app.getPath('userData'), 'edumotion-data');
   const dpapiKey = loadDesktopGeminiKey(app.getPath('userData'));
   const appRoot = app.isPackaged ? path.resolve(__dirname, '..') : process.cwd();
+  const serverWorkingDirectory = app.isPackaged ? process.resourcesPath : appRoot;
   const distDir = path.join(appRoot, 'dist');
   const serverEntry = path.join(appRoot, 'dist-electron', 'server.mjs');
 
@@ -235,6 +240,7 @@ async function startLocalServer(port: number): Promise<void> {
     HOST: '127.0.0.1',
     EDUMOTION_DATA_DIR: userDataDir,
     EDUMOTION_DIST_DIR: distDir,
+    EDUMOTION_PROJECT_ROOT: appRoot,
     EDUMOTION_INTERNAL_TOKEN: internalToken,
   };
 
@@ -243,9 +249,13 @@ async function startLocalServer(port: number): Promise<void> {
   }
 
   serverProcess = spawn(process.execPath, [serverEntry], {
-    cwd: appRoot,
+    cwd: serverWorkingDirectory,
     env,
     stdio: 'pipe',
+  });
+
+  const serverStartError = new Promise<never>((_resolve, reject) => {
+    serverProcess?.once('error', reject);
   });
 
   serverProcess.on('exit', (code: number | null) => {
@@ -254,7 +264,7 @@ async function startLocalServer(port: number): Promise<void> {
     }
   });
 
-  await waitForServerReady(port);
+  await Promise.race([waitForServerReady(port), serverStartError]);
   await pushProviderKeysToServer(port);
 }
 

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Activity,
   DownloadCloud,
@@ -50,6 +50,16 @@ interface SettingsModalProps {
 
 type ModalTab = 'preferences' | 'snapshots' | 'diagnostics' | 'updates' | 'shortcuts' | 'providers';
 
+function formatOperationError(
+  error: unknown,
+  language: AppLanguage,
+  contextAr: string,
+  contextEn: string
+): string {
+  const detail = error instanceof Error && error.message ? error.message : 'Unknown error';
+  return language === 'ar' ? `${contextAr}: ${detail}` : `${contextEn}: ${detail}`;
+}
+
 export function SettingsModal({
   isOpen,
   language,
@@ -63,13 +73,16 @@ export function SettingsModal({
   const [settings, setSettings] = useState<StudioSettings | null>(null);
   const [saving, setSaving] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const [snapshots, setSnapshots] = useState<ProjectSnapshot[]>([]);
   const [snapLabel, setSnapLabel] = useState('');
   const [snapBusy, setSnapBusy] = useState(false);
+  const [snapshotsError, setSnapshotsError] = useState<string | null>(null);
 
   const [diag, setDiag] = useState<Awaited<ReturnType<typeof fetchDiagnostics>> | null>(null);
   const [diagLoading, setDiagLoading] = useState(false);
+  const [diagError, setDiagError] = useState<string | null>(null);
 
   const [updateState, setUpdateState] = useState<DesktopUpdateState | null>(null);
   const [migrationsInfo, setMigrationsInfo] = useState<{
@@ -80,45 +93,133 @@ export function SettingsModal({
   } | null>(null);
   const [preBackups, setPreBackups] = useState<PreUpdateBackupInfo[]>([]);
   const [updateBusy, setUpdateBusy] = useState(false);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  const loadDiagnostics = useCallback(async () => {
+    setDiagError(null);
+    setDiagLoading(true);
+    try {
+      setDiag(await fetchDiagnostics());
+    } catch (error) {
+      setDiagError(formatOperationError(error, language, 'تعذر فحص النظام', 'Could not run diagnostics'));
+    } finally {
+      setDiagLoading(false);
+    }
+  }, [language]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    previousFocusRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const dialog = dialogRef.current;
+    const focusableSelector =
+      'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+    const getFocusableElements = () =>
+      dialog
+        ? Array.from(dialog.querySelectorAll<HTMLElement>(focusableSelector)).filter(
+            (element) => element.getAttribute('aria-hidden') !== 'true'
+          )
+        : [];
+    getFocusableElements()[0]?.focus();
+
+    const handleDialogKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        onCloseRef.current();
+        return;
+      }
+      if (event.key !== 'Tab' || !dialog) return;
+
+      const focusableElements = getFocusableElements();
+      const first = focusableElements[0];
+      const last = focusableElements[focusableElements.length - 1];
+      if (!first || !last) {
+        event.preventDefault();
+        dialog.focus();
+        return;
+      }
+
+      if (!dialog.contains(document.activeElement)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+      } else if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    document.addEventListener('keydown', handleDialogKeyDown);
+    return () => {
+      document.removeEventListener('keydown', handleDialogKeyDown);
+      if (previousFocusRef.current?.isConnected) previousFocusRef.current.focus();
+      previousFocusRef.current = null;
+    };
+  }, [isOpen]);
 
   useEffect(() => {
     if (!isOpen) return;
     setStatusMsg(null);
+    setErrorMsg(null);
     fetchStudioSettings()
       .then((res) => setSettings(res.settings))
-      .catch(() => {});
+      .catch((error: unknown) =>
+        setErrorMsg(formatOperationError(error, language, 'تعذر تحميل الإعدادات', 'Could not load settings'))
+      );
     if (activeProject) {
+      setSnapshotsError(null);
       fetchProjectSnapshots(activeProject.id)
         .then((res) => setSnapshots(res.snapshots))
-        .catch(() => setSnapshots([]));
+        .catch((error: unknown) => {
+          setSnapshots([]);
+          setSnapshotsError(
+            formatOperationError(error, language, 'تعذر تحميل النسخ التاريخية', 'Could not load snapshots')
+          );
+        });
     }
-  }, [isOpen, activeProject?.id]);
+  }, [isOpen, activeProject?.id, language]);
 
   useEffect(() => {
-    if (isOpen && tab === 'diagnostics') {
-      setDiagLoading(true);
-      fetchDiagnostics()
-        .then(setDiag)
-        .catch(() => {})
-        .finally(() => setDiagLoading(false));
-    }
-  }, [isOpen, tab]);
+    if (isOpen && tab === 'diagnostics') void loadDiagnostics();
+  }, [isOpen, tab, loadDiagnostics]);
 
   useEffect(() => {
     if (!isOpen || tab !== 'updates') return;
     let unsubscribe: (() => void) | undefined;
-    fetchStorageMigrations().then(setMigrationsInfo).catch(() => {});
+    fetchStorageMigrations()
+      .then(setMigrationsInfo)
+      .catch((error: unknown) =>
+        setErrorMsg(formatOperationError(error, language, 'تعذر تحميل سجل الترحيل', 'Could not load migration history'))
+      );
     if (window.edumotionDesktop) {
-      window.edumotionDesktop.getUpdateState().then(setUpdateState).catch(() => {});
-      window.edumotionDesktop.listPreUpdateBackups().then(setPreBackups).catch(() => {});
+      window.edumotionDesktop.getUpdateState()
+        .then(setUpdateState)
+        .catch((error) =>
+          setErrorMsg(formatOperationError(error, language, 'تعذر قراءة حالة التحديث', 'Could not read update status'))
+        );
+      window.edumotionDesktop.listPreUpdateBackups()
+        .then(setPreBackups)
+        .catch((error) =>
+          setErrorMsg(formatOperationError(error, language, 'تعذر تحميل النسخ الاحتياطية', 'Could not load backups'))
+        );
       unsubscribe = window.edumotionDesktop.onUpdateEvent((next) => setUpdateState(next));
     } else {
-      fetchUpdateStatus().then(setUpdateState).catch(() => {});
+      fetchUpdateStatus()
+        .then(setUpdateState)
+        .catch((error: unknown) =>
+          setErrorMsg(formatOperationError(error, language, 'تعذر قراءة حالة التحديث', 'Could not read update status'))
+        );
     }
     return () => {
       unsubscribe?.();
     };
-  }, [isOpen, tab]);
+  }, [isOpen, tab, language]);
 
   if (!isOpen) return null;
 
@@ -126,6 +227,7 @@ export function SettingsModal({
     if (!settings) return;
     setSaving(true);
     setStatusMsg(null);
+    setErrorMsg(null);
     try {
       const res = await updateStudioSettings(settings);
       setSettings(res.settings);
@@ -133,6 +235,8 @@ export function SettingsModal({
       setStatusMsg(
         language === 'ar' ? 'تم حفظ الإعدادات بنجاح.' : 'Studio settings saved.'
       );
+    } catch (error) {
+      setErrorMsg(formatOperationError(error, language, 'تعذر حفظ الإعدادات', 'Could not save settings'));
     } finally {
       setSaving(false);
     }
@@ -142,6 +246,7 @@ export function SettingsModal({
     if (!activeProject) return;
     setSnapBusy(true);
     setStatusMsg(null);
+    setErrorMsg(null);
     try {
       const label =
         snapLabel.trim() ||
@@ -150,6 +255,8 @@ export function SettingsModal({
       setSnapshots(res.snapshots);
       setSnapLabel('');
       setStatusMsg(language === 'ar' ? 'تم حفظ نسخة المراجعة (Snapshot).' : 'Snapshot saved.');
+    } catch (error) {
+      setErrorMsg(formatOperationError(error, language, 'تعذر حفظ النسخة التاريخية', 'Could not save snapshot'));
     } finally {
       setSnapBusy(false);
     }
@@ -158,10 +265,13 @@ export function SettingsModal({
   const handleRestoreSnapshot = async (snapshotId: string) => {
     if (!activeProject) return;
     setSnapBusy(true);
+    setErrorMsg(null);
     try {
       const res = await restoreProjectSnapshotApi(activeProject.id, snapshotId);
       onProjectRestored?.(res.project);
       setStatusMsg(language === 'ar' ? 'تمت استعادة النسخة بنجاح.' : 'Snapshot restored.');
+    } catch (error) {
+      setErrorMsg(formatOperationError(error, language, 'تعذرت استعادة النسخة التاريخية', 'Could not restore snapshot'));
     } finally {
       setSnapBusy(false);
     }
@@ -169,10 +279,12 @@ export function SettingsModal({
 
   return (
     <div
+      ref={dialogRef}
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="settings-modal-title"
+      tabIndex={-1}
     >
       <div className="flex max-h-[88vh] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900">
         {/* Header */}
@@ -282,6 +394,14 @@ export function SettingsModal({
           {statusMsg && (
             <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300">
               {statusMsg}
+            </p>
+          )}
+          {errorMsg && (
+            <p
+              className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300"
+              role="alert"
+            >
+              {errorMsg}
             </p>
           )}
 
@@ -513,7 +633,31 @@ export function SettingsModal({
                   </div>
                 );
               })()}
-              {snapshots.length === 0 ? (
+              {snapshotsError ? (
+                <div
+                  className="rounded-lg border border-red-200 bg-red-50 p-4 text-xs text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300"
+                  role="alert"
+                >
+                  <p>{snapshotsError}</p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!activeProject) return;
+                      setSnapshotsError(null);
+                      fetchProjectSnapshots(activeProject.id)
+                        .then((res) => setSnapshots(res.snapshots))
+                        .catch((error: unknown) =>
+                          setSnapshotsError(
+                            formatOperationError(error, language, 'تعذر تحميل النسخ التاريخية', 'Could not load snapshots')
+                          )
+                        );
+                    }}
+                    className="mt-3 rounded-lg border border-red-300 px-3 py-1.5 font-semibold hover:bg-red-100 dark:border-red-800 dark:hover:bg-red-950 cursor-pointer"
+                  >
+                    {language === 'ar' ? 'إعادة المحاولة' : 'Retry'}
+                  </button>
+                </div>
+              ) : snapshots.length === 0 ? (
                 <p className="rounded-lg border border-dashed border-slate-300 p-6 text-center text-xs text-slate-500 dark:border-slate-700">
                   {language === 'ar'
                     ? 'لا توجد نسخ تاريخية محفوظة لهذا المشروع بعد.'
@@ -551,12 +695,26 @@ export function SettingsModal({
 
           {tab === 'diagnostics' && (
             <div className="space-y-3 text-xs">
-              {diagLoading || !diag ? (
+              {diagLoading ? (
                 <div className="flex items-center justify-center py-8 text-slate-500">
                   <Loader2 className="h-5 w-5 animate-spin me-2" />
                   <span>{language === 'ar' ? 'جارٍ فحص النظام...' : 'Running diagnostics...'}</span>
                 </div>
-              ) : (
+              ) : diagError ? (
+                <div
+                  className="rounded-lg border border-red-200 bg-red-50 p-4 text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300"
+                  role="alert"
+                >
+                  <p>{diagError}</p>
+                  <button
+                    type="button"
+                    onClick={() => void loadDiagnostics()}
+                    className="mt-3 rounded-lg border border-red-300 px-3 py-1.5 font-semibold hover:bg-red-100 dark:border-red-800 dark:hover:bg-red-950 cursor-pointer"
+                  >
+                    {language === 'ar' ? 'إعادة المحاولة' : 'Retry'}
+                  </button>
+                </div>
+              ) : diag ? (
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-800/60">
                     <div className="text-slate-500">{language === 'ar' ? 'إصدار الاستوديو' : 'Studio Version'}</div>
@@ -679,7 +837,7 @@ export function SettingsModal({
                     )}
                   </div>
                 </div>
-              )}
+              ) : null}
             </div>
           )}
 
@@ -710,9 +868,12 @@ export function SettingsModal({
                           onClick={async () => {
                             if (!window.edumotionDesktop) return;
                             setUpdateBusy(true);
+                            setErrorMsg(null);
                             try {
                               const next = await window.edumotionDesktop.checkForUpdates();
                               setUpdateState(next);
+                            } catch (error) {
+                              setErrorMsg(formatOperationError(error, language, 'تعذر فحص التحديثات', 'Could not check for updates'));
                             } finally {
                               setUpdateBusy(false);
                             }
@@ -729,9 +890,12 @@ export function SettingsModal({
                             onClick={async () => {
                               if (!window.edumotionDesktop) return;
                               setUpdateBusy(true);
+                              setErrorMsg(null);
                               try {
                                 const next = await window.edumotionDesktop.downloadUpdate();
                                 setUpdateState(next);
+                              } catch (error) {
+                                setErrorMsg(formatOperationError(error, language, 'تعذر تنزيل التحديث', 'Could not download update'));
                               } finally {
                                 setUpdateBusy(false);
                               }
@@ -748,7 +912,15 @@ export function SettingsModal({
                             disabled={updateBusy}
                             onClick={async () => {
                               if (!window.edumotionDesktop) return;
-                              await window.edumotionDesktop.installUpdate();
+                              setUpdateBusy(true);
+                              setErrorMsg(null);
+                              try {
+                                await window.edumotionDesktop.installUpdate();
+                              } catch (error) {
+                                setErrorMsg(formatOperationError(error, language, 'تعذر تثبيت التحديث', 'Could not install update'));
+                              } finally {
+                                setUpdateBusy(false);
+                              }
                             }}
                             className="inline-flex items-center gap-1 rounded-lg bg-indigo-700 px-3 py-1.5 font-bold text-white hover:bg-indigo-800 cursor-pointer"
                           >
@@ -783,9 +955,14 @@ export function SettingsModal({
                       type="button"
                       onClick={async () => {
                         if (!window.edumotionDesktop) return;
-                        const b = await window.edumotionDesktop.createPreUpdateBackup('manual-backup');
-                        setPreBackups((prev) => [b, ...prev]);
-                        setStatusMsg(language === 'ar' ? 'تم إنشاء نسخة أمان قبل التحديث.' : 'Created pre-update safety backup.');
+                        setErrorMsg(null);
+                        try {
+                          const b = await window.edumotionDesktop.createPreUpdateBackup('manual-backup');
+                          setPreBackups((prev) => [b, ...prev]);
+                          setStatusMsg(language === 'ar' ? 'تم إنشاء نسخة أمان قبل التحديث.' : 'Created pre-update safety backup.');
+                        } catch (error) {
+                          setErrorMsg(formatOperationError(error, language, 'تعذر إنشاء النسخة الاحتياطية', 'Could not create backup'));
+                        }
                       }}
                       className="rounded border border-slate-300 bg-slate-50 px-2.5 py-1 text-[11px] font-bold hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 cursor-pointer"
                     >
@@ -809,8 +986,13 @@ export function SettingsModal({
                           type="button"
                           onClick={async () => {
                             if (!window.edumotionDesktop) return;
-                            await window.edumotionDesktop.restorePreUpdateBackup(bk.id);
-                            setStatusMsg(language === 'ar' ? 'تمت استعادة نسخة التراجع بنجاح.' : 'Backup restored.');
+                            setErrorMsg(null);
+                            try {
+                              await window.edumotionDesktop.restorePreUpdateBackup(bk.id);
+                              setStatusMsg(language === 'ar' ? 'تمت استعادة نسخة التراجع بنجاح.' : 'Backup restored.');
+                            } catch (error) {
+                              setErrorMsg(formatOperationError(error, language, 'تعذرت استعادة النسخة الاحتياطية', 'Could not restore backup'));
+                            }
                           }}
                           className="rounded border border-slate-300 px-2.5 py-1 text-[11px] font-bold hover:bg-slate-50 dark:border-slate-700 cursor-pointer"
                         >

@@ -30,8 +30,8 @@ try {
   $null = Get-Command node -ErrorAction Stop
   $nodeVersionText = (& node -p "process.versions.node").Trim()
   $nodeVersion = [version]$nodeVersionText
-  if ($nodeVersion -lt [version]'20.19.0') {
-    throw "يلزم Node.js 20.19.0 أو أحدث. الإصدار الحالي: $nodeVersionText"
+  if ($nodeVersion -lt [version]'22.12.0') {
+    throw "يلزم Node.js 22.12.0 أو أحدث لإعدادات البناء الحالية. الإصدار الحالي: $nodeVersionText"
   }
   $npmVersionText = (& npm -v).Trim()
 
@@ -72,7 +72,7 @@ try {
   $updateMetadataText = $updateMetadataText.Replace($installerName, $githubAssetName)
   [System.IO.File]::WriteAllText($updateMetadata, $updateMetadataText, [System.Text.UTF8Encoding]::new($false))
   $updateMetadataText = Get-Content -LiteralPath $updateMetadata -Raw
-  $urlPattern = '(?m)^\s*url:\s*{0}\s*$' -f [regex]::Escape($githubAssetName)
+  $urlPattern = '(?m)^\s*-\s*url:\s*{0}\s*$' -f [regex]::Escape($githubAssetName)
   $pathPattern = '(?m)^path:\s*{0}\s*$' -f [regex]::Escape($githubAssetName)
   if ($updateMetadataText -notmatch $urlPattern -or $updateMetadataText -notmatch $pathPattern) {
     throw "بيانات latest.yml لا تستخدم اسم المثبّت كما سيظهر ضمن أصول GitHub Releases."

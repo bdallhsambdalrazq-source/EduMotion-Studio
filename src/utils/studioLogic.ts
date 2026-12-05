@@ -20,7 +20,7 @@ import type {
   ThreePresetId,
 } from '../types/studio';
 
-export const STUDIO_VERSION = '1.0.0';
+export const STUDIO_VERSION = '1.0.1';
 export const SCHEMA_VERSION = 4;
 
 export interface SceneColorPreset {

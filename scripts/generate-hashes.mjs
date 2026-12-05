@@ -25,12 +25,22 @@ if (requireInstaller && !files.some((name) => /Setup.*\.exe$/i.test(name))) {
   process.exit(1);
 }
 
+const localNameByAssetName = new Map();
+for (const name of files) {
+  const assetName = name.replace(/\s+/g, '.');
+  if (localNameByAssetName.has(assetName)) {
+    console.error(`ERROR: Multiple local files map to the same GitHub release asset name: ${assetName}`);
+    process.exit(1);
+  }
+  localNameByAssetName.set(assetName, name);
+}
+
 const expectedHashes = new Map();
 const lines = files.map((name) => {
   const full = path.join(releaseDir, name);
   const hash = crypto.createHash('sha256').update(fs.readFileSync(full)).digest('hex');
   expectedHashes.set(name, hash);
-  return `${hash}  ${name}`;
+  return `${hash}  ${name.replace(/\s+/g, '.')}`;
 });
 
 const outPath = path.join(releaseDir, 'SHA256SUMS.txt');
@@ -50,11 +60,16 @@ for (const line of writtenLines) {
     process.exit(1);
   }
   const [, recordedHash, fileName] = match;
+  const localName = localNameByAssetName.get(fileName);
+  if (!localName) {
+    console.error(`ERROR: SHA256SUMS.txt references an unknown release asset: ${fileName}`);
+    process.exit(1);
+  }
   const actualHash = crypto
     .createHash('sha256')
-    .update(fs.readFileSync(path.join(releaseDir, fileName)))
+    .update(fs.readFileSync(path.join(releaseDir, localName)))
     .digest('hex');
-  if (recordedHash !== actualHash || expectedHashes.get(fileName) !== actualHash) {
+  if (recordedHash !== actualHash || expectedHashes.get(localName) !== actualHash) {
     console.error(`ERROR: SHA-256 verification failed for ${fileName}`);
     process.exit(1);
   }

@@ -1,10 +1,10 @@
-# EduMotion Studio 1.0.0
+# EduMotion Studio 1.0.1
 
 EduMotion Studio is a desktop-oriented educational authoring application built with React, TypeScript, a local Node.js/Express service, and Electron. It is designed to remain manual-first: core authoring workflows do not require an AI provider or an internet connection.
 
 ## Current release status
 
-This source tree targets **v1.0.0**. Automated TypeScript checks, unit/integration tests, the desktop build, and the post-build smoke test are run by the release verification script. A Windows installer still needs to be built and exercised on a Windows machine before claiming an installed-release verification.
+This source tree targets **v1.0.1**. Automated TypeScript checks, unit/integration tests, the desktop build, and the post-build smoke test are run by the release verification script. The local Windows installer was installed in an isolated temporary profile, and application startup plus project persistence across restarts were verified through the local API. An interactive GUI workflow and an upgrade from an older installed build have not yet been verified.
 
 SCORM imports verify archive CRCs, reject traversal paths and symlinks, detect duplicate paths, enforce unpacked-size limits, and validate SCO launch resources without executing content during import.
 
@@ -17,7 +17,7 @@ See:
 
 ## Requirements
 
-- Node.js `>=20.19.0`
+- Node.js `>=22.12.0`
 - npm `10.9.x` (the package manager version is pinned in `package.json`)
 - Windows 10/11 x64 for producing and validating the Windows installer
 

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
+import http from 'node:http';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
@@ -31,6 +32,23 @@ function getFreePort() {
       srv.close((err) => (err ? reject(err) : resolve(port)));
     });
     srv.on('error', reject);
+  });
+}
+
+function getWithHostHeader(url, host) {
+  const target = new URL(url);
+  return new Promise((resolve, reject) => {
+    const req = http.request({
+      hostname: target.hostname,
+      port: target.port,
+      path: target.pathname,
+      headers: { Host: host },
+    }, (res) => {
+      res.resume();
+      resolve(res.statusCode);
+    });
+    req.on('error', reject);
+    req.end();
   });
 }
 
@@ -72,6 +90,16 @@ try {
   await waitForServer(baseUrl);
   console.log(`SMOKE PASS: Built server responded on ${baseUrl}`);
 
+  assert.equal(await getWithHostHeader(`${baseUrl}/api/projects`, `attacker.example:${port}`), 403);
+
+  const originlessWriteRes = await fetch(`${baseUrl}/api/projects`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Untrusted Request' }),
+  });
+  assert.equal(originlessWriteRes.status, 403);
+  console.log('SMOKE PASS: Loopback API rejects hostile Host headers and originless writes.');
+
   const listRes = await fetch(`${baseUrl}/api/projects`);
   assert.equal(listRes.status, 200);
   const listJson = await listRes.json();
@@ -79,7 +107,7 @@ try {
 
   const createRes = await fetch(`${baseUrl}/api/projects`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', Origin: baseUrl },
     body: JSON.stringify({ title: 'Smoke Test Course', description: 'Post-build verification' }),
   });
   assert.equal(createRes.status, 201);
@@ -89,7 +117,7 @@ try {
 
   const snapRes = await fetch(`${baseUrl}/api/projects/${encodeURIComponent(projectId)}/snapshots`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', Origin: baseUrl },
     body: JSON.stringify({ label: 'Smoke Snapshot' }),
   });
   assert.equal(snapRes.status, 201);

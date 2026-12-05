@@ -98,6 +98,7 @@ import {
   writeJobFrame,
   type ExportAudioTrackInput,
 } from './server/ffmpegExport';
+import { createLoopbackRequestGuard } from './server/localRequestGuard';
 import { validateExportSettings } from './server/exportValidation';
 import { buildSourceArchiveZipBuffer } from './server/sourceArchive';
 
@@ -181,6 +182,7 @@ function sanitizeIncomingScene(raw: Partial<Scene>, index: number): Scene {
 
 async function startServer() {
   const app = express();
+  app.use(createLoopbackRequestGuard(HOST));
 
   // Raw binary upload routes BEFORE express.json()
   app.post(

@@ -26,7 +26,7 @@ function makeTestProject(): Project {
   };
 }
 
-test('generates valid multi-page binary PDF embedding JPEG XObjects', () => {
+test('generates a PDF.js-readable multi-page PDF embedding JPEG XObjects', async () => {
   const fakeJpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0xff, 0xd9]);
   const pdfBytes = generatePdfFromJpegPages(
     [
@@ -39,6 +39,10 @@ test('generates valid multi-page binary PDF embedding JPEG XObjects', () => {
   assert.ok(text.startsWith('%PDF-1.4'));
   assert.ok(text.includes('/Count 2'));
   assert.ok(text.includes('%%EOF'));
+
+  const { getDocumentProxy } = await import('unpdf');
+  const parsedPdf = await getDocumentProxy(pdfBytes);
+  assert.equal(parsedPdf.numPages, 2);
 });
 
 test('generates valid OOXML PPTX, DOCX, SCORM 1.2 ZIP, Frames ZIP, and Interactive HTML5', async () => {
